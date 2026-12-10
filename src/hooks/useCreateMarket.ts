@@ -6,14 +6,16 @@
  *  2. Mobile signs each tx with MWA and sends them in sequence
  *  3. POST /api/markets to register in the dashboard DB
  *
- * The server generates ephemeral slab + matcher-context keypairs and partially signs
- * TX0 and TX2. Mobile only needs to add the deployer (fee-payer) signature.
+ * The matcher ctx is a fresh keypair generated here: its pubkey goes to the server and
+ * the keypair co-signs TX2 (create + init in one tx; the ctx must sign its own init).
+ * The wallet then adds the deployer (fee-payer) signature via MWA.
  */
 import { useState, useCallback } from 'react';
 import { Alert } from 'react-native';
 import { useMWA } from './useMWA';
 import { connection } from '../lib/solana';
 import { confirmTransactionSafe } from '../lib/confirmTransaction';
+import { MATCHER_CTX_TX_INDEX, cosignWithMatcherCtx, newMatcherCtxKeypair } from '../lib/matcherCtx';
 import { PublicKey, Transaction } from '@solana/web3.js';
 
 const WEB_API_BASE =
@@ -141,6 +143,8 @@ export function useCreateMarket() {
       });
 
       try {
+        const ctxKeypair = newMatcherCtxKeypair();
+
         // ── Step 0: Build transactions on server ──────────────────────────────
         const buildRes = await fetch(`${WEB_API_BASE}/mobile/create-market`, {
           method: 'POST',
@@ -153,6 +157,7 @@ export function useCreateMarket() {
             oracle_mode: params.oracle_mode ?? 'admin',
             dex_pool_address: params.dex_pool_address ?? null,
             initial_price_e6: params.initial_price_e6 ?? '1000000',
+            matcher_ctx: ctxKeypair.publicKey.toBase58(),
           }),
         });
 
@@ -194,6 +199,10 @@ export function useCreateMarket() {
           assertTrustedPrograms(tx, i);
           decodedTxs.push(tx);
         }
+
+        // TX2 creates + initialises the matcher ctx: the ctx keypair co-signs it here.
+        const signed = cosignWithMatcherCtx(decodedTxs[MATCHER_CTX_TX_INDEX], ctxKeypair);
+        if (signed) txBytes[MATCHER_CTX_TX_INDEX] = signed;
 
         setState((s) => ({ ...s, step: 'Simulating transactions…', stepIndex: 1 }));
         for (let i = 0; i < decodedTxs.length; i++) {

@@ -112,4 +112,29 @@ describe('useCreateMarket matcher ctx signer', () => {
     const tx0 = Transaction.from(Buffer.from(mockSignAndSend.mock.calls[0][0][0]));
     expect(tx0.signatures).toHaveLength(1);
   });
+
+  it('refuses before sending anything when TX2 does not require our ctx as a signer', async () => {
+    // an old / tampered server: TX2 creates some other account, our ctx is not a signer
+    mockFetch.mockImplementationOnce(async () => ({
+      ok: true,
+      json: async () => ({
+        slab_address: 'slab',
+        unsigned_txs: [plainTx(), plainTx(), buildTx2(Keypair.generate().publicKey), plainTx(), plainTx()].map(b64),
+      }),
+    }));
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({}) });
+
+    const { result } = renderHook(() => useCreateMarket());
+    await act(async () => {
+      await result.current.deploy({ mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', name: 'Test Market' });
+    });
+
+    expect(result.current.state.error).toContain('matcher ctx as a signer of TX2');
+    expect(mockSignAndSend).not.toHaveBeenCalled();
+  });
+
+  it('cosignWithMatcherCtx throws when the ctx is not a required signer', () => {
+    const { cosignWithMatcherCtx } = require('../../src/lib/matcherCtx');
+    expect(() => cosignWithMatcherCtx(plainTx(), Keypair.generate())).toThrow(/signer of TX2/);
+  });
 });

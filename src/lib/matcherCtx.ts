@@ -16,14 +16,16 @@ export function newMatcherCtxKeypair(): Keypair {
 }
 
 /**
- * Add the ctx keypair signature to `tx` and return the serialized bytes (the
- * wallet adds its own signature afterwards). Returns null when the ctx is not a
- * required signer (a server that predates `matcher_ctx` builds a seeded ctx the
- * deployer alone authorises), so the caller keeps the original bytes.
+ * Add the ctx keypair signature to `tx` and return the serialized bytes (the wallet adds its own
+ * signature afterwards). Throws, before anything is sent, when the ctx is not a required signer of
+ * `tx`: the server did not build the single-tx create + init (an old server, or a tampered
+ * response), and sending it would leave the ctx initialisable by a front-runner.
  */
-export function cosignWithMatcherCtx(tx: Transaction, ctx: Keypair): Uint8Array | null {
+export function cosignWithMatcherCtx(tx: Transaction, ctx: Keypair): Uint8Array {
   const required = tx.signatures.some((s) => s.publicKey.equals(ctx.publicKey));
-  if (!required) return null;
+  if (!required) {
+    throw new Error('The server did not build the matcher ctx as a signer of TX2. Update the app and try again. Nothing was sent.');
+  }
   tx.partialSign(ctx);
   return tx.serialize({ requireAllSignatures: false, verifySignatures: false });
 }

@@ -96,6 +96,11 @@ function makeMockTransaction(): Transaction {
       data: Buffer.alloc(0),
     } as any,
   ];
+  // The hook co-signs TX2 with its fresh matcher-ctx keypair (it throws if the ctx is not a required
+  // signer): this fixture stands in for a server-built TX2 that lists the ctx as a signer.
+  (tx as any).signatures = { some: () => true };
+  (tx as any).partialSign = () => {};
+  (tx as any).serialize = () => Buffer.from('fake-tx-payload-bytes');
   return tx;
 }
 

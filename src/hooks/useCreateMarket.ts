@@ -201,8 +201,8 @@ export function useCreateMarket() {
         }
 
         // TX2 creates + initialises the matcher ctx: the ctx keypair co-signs it here.
-        const signed = cosignWithMatcherCtx(decodedTxs[MATCHER_CTX_TX_INDEX], ctxKeypair);
-        if (signed) txBytes[MATCHER_CTX_TX_INDEX] = signed;
+        // Throws (nothing sent yet) if TX2 does not require the ctx as a signer.
+        txBytes[MATCHER_CTX_TX_INDEX] = cosignWithMatcherCtx(decodedTxs[MATCHER_CTX_TX_INDEX], ctxKeypair);
 
         setState((s) => ({ ...s, step: 'Simulating transactions…', stepIndex: 1 }));
         for (let i = 0; i < decodedTxs.length; i++) {
